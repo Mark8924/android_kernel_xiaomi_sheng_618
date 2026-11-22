@@ -3,9 +3,19 @@
 PROJECT_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 account_home=$(getent passwd "$(id -un)" | cut -d: -f6)
 BUILD_ROOT=$(realpath -m -- "${BUILD_ROOT:-$account_home/sheng-kernel-build}")
-case "$BUILD_ROOT" in /|/root|/home|"$account_home"|/mnt/*)
+case "$BUILD_ROOT" in /|/root|/home|"$account_home")
   echo "Choose a native Linux BUILD_ROOT: $BUILD_ROOT" >&2
   return 2 2>/dev/null || exit 2;;
+esac
+# A dedicated ext4 loop mount remains a native Linux filesystem even under /mnt.
+# Never allow a Windows drvfs/9p source tree just because its pathname changed.
+case "$BUILD_ROOT" in /mnt/*)
+  build_fstype=$(findmnt -n -o FSTYPE -T "$BUILD_ROOT" 2>/dev/null) || build_fstype=
+  case "$build_fstype" in ext4|xfs|btrfs) ;;
+    *) echo "BUILD_ROOT under /mnt must exist on ext4/xfs/btrfs, not drvfs/9p: $BUILD_ROOT" >&2
+       return 2 2>/dev/null || exit 2;;
+  esac
+  ;;
 esac
 case "$BUILD_ROOT/" in "$PROJECT_ROOT/"*)
   echo 'BUILD_ROOT must be outside PROJECT_ROOT' >&2

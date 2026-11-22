@@ -8,7 +8,7 @@
   ],
   "runtime_validated_per_rom": {
     "LineageOS": false,
-    "PixelOS": false
+    "PixelOS": true
   },
   "reference_repository": "https://github.com/peiyuesheng666/android_kernel_xiaomi_sheng_618",
   "reference_revision": "4d509806c4a741b665fa2ce775d56e7fa5efc6cf",
@@ -57,8 +57,24 @@
     "interfaces/kernel/6.18/patches/0032-lts-kcompressd-reclaim-rotation.patch",
     "interfaces/kernel/6.18/patches/0033-lts-cfg80211-native-work.patch",
     "interfaces/kernel/6.18/patches/0034-hall-direct-lid-wakeup.patch",
-    "interfaces/kernel/6.18/patches/0035-lts-smmu-iotlb-gather.patch"
+    "interfaces/kernel/6.18/patches/0035-lts-smmu-iotlb-gather.patch",
+    "interfaces/kernel/6.18/patches/0036-keyboard-cached-connection-state.patch",
+    "interfaces/kernel/6.18/patches/0037-keyboard-timeout-firmware-recovery.patch",
+    "interfaces/kernel/6.18/patches/0038-keyboard-panel-state.patch",
+    "interfaces/kernel/6.18/patches/0039-keyboard-boot-readiness.patch"
   ],
+  "keyboard_recovery_runtime_validation": {
+    "passed": true,
+    "rom": "PixelOS",
+    "date": "2026-11-16",
+    "kernel_release": "6.18.39-android17-0-peiyuesheng-sheng-kernel",
+    "boot_id": "65850f18-233b-45d9-9533-18089a591bb2",
+    "physical_input_after_reauthentication": true,
+    "sleep_wake_seconds": 20,
+    "connection_preserved_across_sleep": true,
+    "firmware_generation_after_recovery": 2,
+    "evidence": "reports/keyboard-recovery-diagnose-20261116"
+  },
   "android_module_exclusions": {
     "k618_load.ko": "Standalone HyperOS batch loader; Android init and normal DLKM loading own this function. No hardware driver is replaced by this exclusion."
   },
@@ -72,8 +88,8 @@
     "regenerate_depmod_and_load_lists": true,
     "preserve_android_init_and_data_encryption": true
   },
-  "enabled_in_board_config": false,
-  "pixelos_runtime_validated": false,
+  "enabled_in_board_config": true,
+  "pixelos_runtime_validated": true,
   "android_project_source_patches": [
     "interfaces/kernel/6.18/project-patches/0001-qti-pogo-source-contract.patch",
     "interfaces/kernel/6.18/project-patches/0002-canonical-utils-build-order.patch",
@@ -93,7 +109,9 @@
     "interfaces/kernel/6.18/project-patches/0016-android-lts-release-contract.patch",
     "interfaces/kernel/6.18/project-patches/0017-lts-reclaim-and-standard-identity.patch",
     "interfaces/kernel/6.18/project-patches/0018-lts-wireless-and-lid-contract.patch",
-    "interfaces/kernel/6.18/project-patches/0019-lts-smmu-gather-contract.patch"
+    "interfaces/kernel/6.18/project-patches/0019-lts-smmu-gather-contract.patch",
+    "interfaces/kernel/6.18/project-patches/0020-keyboard-cached-state-contract.patch",
+    "interfaces/kernel/6.18/project-patches/0021-keyboard-timeout-recovery-contract.patch"
   ],
   "reference_archive": {
     "name": "sheng-kernel-source.tar.gz",
@@ -104,7 +122,7 @@
   "required_kernel_command_line": [
     "sched_proxy_exec=0"
   ],
-  "integration_scope": "Selected Android official 6.18 LTS with restored morning hardware ports, verified DSI clock export, external modules, and release diagnostics disabled. PixelOS and LineageOS share device sources; runtime validation is per ROM.",
+  "integration_scope": "Selected Android official 6.18 LTS with native-layout source-matched root integration and boot-only pystore. Current pystore changes require fresh matched kernel/module build, AVB qualification and runtime validation; historical ROM validation does not qualify these changes.",
   "boot_image_kernel_compression": "gzip, matching the selected source pack-boot.sh",
   "android_lts": {
     "repository": "https://android.googlesource.com/kernel/common",
@@ -116,5 +134,12 @@
     "apply_tool": "git apply (upstream overlay includes the pinned AFDO binary profile)",
     "adaptation_contract": "provenance/android-lts-adaptation.json"
   },
-  "kernel_release": "6.18.39-android17-0-peiyuesheng-sheng-kernel"
+  "kernel_release": "6.18.39-android17-0-peiyuesheng-sheng-kernel",
+  "pystore": {
+    "slot_bytes": 5242880,
+    "slots": 2,
+    "stop_on_android_boot_completed": true,
+    "current_linked_build_verified": false,
+    "runtime_verified": false
+  }
 }

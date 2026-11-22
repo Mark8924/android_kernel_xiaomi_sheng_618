@@ -1,0 +1,197 @@
+--- a/k618/ws/common/drivers/misc/sheng_bootlog.c
++++ b/k618/ws/common/drivers/misc/sheng_bootlog.c
+@@ -24,7 +24,6 @@
+ #include <linux/mutex.h>
+ #include <linux/nvmem-consumer.h>
+ #include <linux/of.h>
+-#include <linux/proc_fs.h>
+ #include <linux/random.h>
+ #include <linux/reboot.h>
+ #include <linux/sched/debug.h>
+@@ -207,178 +206,6 @@
+     destination = file;
+     pr_notice("sheng_bootlog: rawdump %u:%u, bounded region 288..298 MiB\n",
+               MAJOR(bdev->bd_dev), MINOR(bdev->bd_dev));
+-}
+-
+-/* pystore is a read-only export of the existing rawdump format, not a writer
+- * switch or another persistent log store. Keep it available in preserve mode.
+- * Each open owns a validated immutable copy, so partial userspace reads cannot
+- * mix records while the background writer rotates the two slots.
+- */
+-struct pystore_reader {
+-    char *record;
+-    size_t text_bytes;
+-};
+-
+-static atomic_t pystore_readers = ATOMIC_INIT(0);
+-
+-static int pystore_validate(const char *record, size_t bytes, size_t *text_bytes)
+-{
+-    const struct bootlog_header *header = (const void *)record;
+-    const struct bootlog_end *end;
+-    u32 total, text, version;
+-
+-    if ((bytes != SLOT_BYTES && bytes != LEGACY_SLOT_BYTES) ||
+-        memcmp(header->magic, "SH618LOG", 8))
+-        return -ENODATA;
+-    version = le32_to_cpu(header->version);
+-    if ((version != 1 && version != 2) ||
+-        (version == 2 && bytes != SLOT_BYTES) ||
+-        le32_to_cpu(header->header_bytes) != sizeof(*header))
+-        return -EBADMSG;
+-    total = le32_to_cpu(header->total_bytes);
+-    text = le32_to_cpu(header->text_bytes);
+-    if (total < sizeof(*header) + sizeof(*end) || total > bytes ||
+-        (version == 1 && total > LEGACY_SLOT_BYTES) ||
+-        !IS_ALIGNED(total, 4096) || text > total - sizeof(*header) - sizeof(*end))
+-        return -EBADMSG;
+-    end = (const void *)(record + total - sizeof(*end));
+-    if (memcmp(end->magic, "SH618END", 8) || end->sequence != header->sequence ||
+-        (crc32_le(~0U, record + sizeof(*header), text) ^ ~0U) !=
+-        le32_to_cpu(header->text_crc))
+-        return -EBADMSG;
+-    *text_bytes = text;
+-    return 0;
+-}
+-
+-static int pystore_open(struct inode *inode, struct file *file)
+-{
+-    struct pystore_reader *reader;
+-    struct block_device *bdev;
+-    struct device *dev;
+-    struct file *source;
+-    unsigned long slot = (unsigned long)pde_data(inode);
+-    loff_t position;
+-    ssize_t bytes;
+-    int error;
+-
+-    if (!capable(CAP_SYSLOG))
+-        return -EPERM;
+-    if (slot > 1)
+-        return -EINVAL;
+-    if (atomic_inc_return(&pystore_readers) > 4) {
+-        atomic_dec(&pystore_readers);
+-        return -EBUSY;
+-    }
+-    reader = kzalloc(sizeof(*reader), GFP_KERNEL);
+-    if (!reader) {
+-        error = -ENOMEM;
+-        goto uncount;
+-    }
+-    reader->record = vmalloc(SLOT_BYTES);
+-    if (!reader->record) {
+-        error = -ENOMEM;
+-        goto free_reader;
+-    }
+-    dev = class_find_device(&block_class, NULL, NULL, is_rawdump);
+-    if (!dev) {
+-        error = -ENODEV;
+-        goto free_record;
+-    }
+-    source = bdev_file_open_by_dev(dev->devt, BLK_OPEN_READ, NULL, NULL);
+-    put_device(dev);
+-    if (IS_ERR(source)) {
+-        error = PTR_ERR(source);
+-        goto free_record;
+-    }
+-    bdev = file_bdev(source);
+-    if (!bdev->bd_meta_info || strcmp(bdev->bd_meta_info->volname, "rawdump") ||
+-        bdev_nr_bytes(bdev) != PART_BYTES ||
+-        LOG_OFFSET + 2ULL * SLOT_BYTES > bdev_nr_bytes(bdev)) {
+-        error = -ENODEV;
+-        goto close_source;
+-    }
+-    error = mutex_lock_interruptible(&snapshot_lock);
+-    if (error)
+-        goto close_source;
+-    position = LOG_OFFSET + slot * SLOT_BYTES;
+-    bytes = kernel_read(source, reader->record, SLOT_BYTES, &position);
+-    /* Only an absent new-format slot may fall back to the old 1 MiB stride.
+-     * Never conceal a corrupt new record with an unrelated legacy record.
+-     */
+-    if (slot == 1 && bytes == SLOT_BYTES &&
+-        memcmp(reader->record, "SH618LOG", 8)) {
+-        position = LOG_OFFSET + LEGACY_SLOT_BYTES;
+-        bytes = kernel_read(source, reader->record, LEGACY_SLOT_BYTES, &position);
+-        if (bytes == LEGACY_SLOT_BYTES &&
+-            le32_to_cpu(((struct bootlog_header *)reader->record)->version) != 1)
+-            bytes = -ENODATA;
+-    }
+-    mutex_unlock(&snapshot_lock);
+-    if (bytes != SLOT_BYTES && bytes != LEGACY_SLOT_BYTES) {
+-        error = bytes < 0 ? (int)bytes : -EIO;
+-        goto close_source;
+-    }
+-    error = pystore_validate(reader->record, bytes, &reader->text_bytes);
+-    if (error)
+-        goto close_source;
+-    fput(source);
+-    file->private_data = reader;
+-    return 0;
+-
+-close_source:
+-    fput(source);
+-free_record:
+-    vfree(reader->record);
+-free_reader:
+-    kfree(reader);
+-uncount:
+-    atomic_dec(&pystore_readers);
+-    return error;
+-}
+-
+-static ssize_t pystore_read(struct file *file, char __user *buffer,
+-                           size_t count, loff_t *position)
+-{
+-    const struct pystore_reader *reader = file->private_data;
+-
+-    return simple_read_from_buffer(buffer, count, position,
+-                                  reader->record + sizeof(struct bootlog_header),
+-                                  reader->text_bytes);
+-}
+-
+-static int pystore_release(struct inode *inode, struct file *file)
+-{
+-    struct pystore_reader *reader = file->private_data;
+-
+-    vfree(reader->record);
+-    kfree(reader);
+-    atomic_dec(&pystore_readers);
+-    return 0;
+-}
+-
+-static const struct proc_ops pystore_ops = {
+-    .proc_open = pystore_open,
+-    .proc_read = pystore_read,
+-    .proc_lseek = default_llseek,
+-    .proc_release = pystore_release,
+-};
+-
+-static void __init pystore_init(void)
+-{
+-    struct proc_dir_entry *directory = proc_mkdir_mode("pystore", 0500, NULL);
+-
+-    if (!directory)
+-        goto failed;
+-    if (!proc_create_data("console-rawdump-0", 0400, directory, &pystore_ops,
+-                          (void *)0UL) ||
+-        !proc_create_data("console-rawdump-1", 0400, directory, &pystore_ops,
+-                          (void *)1UL)) {
+-        remove_proc_subtree("pystore", NULL);
+-        goto failed;
+-    }
+-    return;
+-failed:
+-    pr_warn("sheng_bootlog: pystore read-only exports unavailable\n");
+ }
+ 
+ /* snapshot_lock serializes the regular and remote fault workers. */
+@@ -640,7 +467,6 @@
+ {
+     static_assert(sizeof(struct bootlog_header) == 64);
+     static_assert(sizeof(struct bootlog_end) == 16);
+-    pystore_init();
+     if (!enabled)
+         return 0;
+     if (test_timeout && (test_timeout < 10 || test_timeout > 600))

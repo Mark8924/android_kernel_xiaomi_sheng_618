@@ -185,7 +185,6 @@ CONFIG_RCU_BOOT_END_DELAY=20000
 CONFIG_IKCONFIG=y
 CONFIG_IKCONFIG_PROC=y
 CONFIG_IKHEADERS=m
-CONFIG_LOG_BUF_SHIFT=17
 CONFIG_LOG_CPU_MAX_BUF_SHIFT=12
 # CONFIG_PRINTK_INDEX is not set
 CONFIG_GENERIC_SCHED_CLOCK=y
@@ -2334,7 +2333,6 @@ CONFIG_VCPU_STALL_DETECTOR=m
 # CONFIG_AMD_SBRMI_I2C is not set
 # end of Misc devices
 
-# CONFIG_SHENG_BOOTLOG is not set
 
 #
 # SCSI device support
@@ -8608,3 +8606,5 @@ CONFIG_IP6_NF_TARGET_MASQUERADE=y
 # sheng's shipping init.qcom.usb.rc selects functions/rndis.rndis explicitly.
 # The reference kernel exported only GSI; retain the board's real USB function.
 CONFIG_USB_CONFIGFS_RNDIS=y
+CONFIG_SHENG_BOOTLOG=y
+CONFIG_LOG_BUF_SHIFT=22

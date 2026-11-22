@@ -36,6 +36,35 @@ def validated_files():
         if name in expected:
             assert expected[name]['after']==item['before'], name
         expected[name]=item
+    native_path=project/'provenance/native-layout-restoration.json'
+    assert hashlib.sha256(native_path.read_bytes()).hexdigest()=='37f5cfdb605e8285480ae4aeee4d6d8e3294b8a07a08edb20489033100c7e8d5'
+    native=json.loads(native_path.read_text())
+    assert hashlib.sha256((project/native['patch']).read_bytes()).hexdigest()==native['patch_sha256']
+    for name,item in native['files'].items():
+        if name in expected:
+            assert expected[name]['after']==item['before'], name
+        expected[name]=item
+    mount_fix=project/'provenance/magisk-mount-source-root.json'
+    assert hashlib.sha256(mount_fix.read_bytes()).hexdigest()=='0cbb92cb9be55e8882f55892b6d560bc03131f249258a08e237da3b7dcd98ef6'
+    fix=json.loads(mount_fix.read_text())
+    assert hashlib.sha256((project/fix['patch']).read_bytes()).hexdigest()==fix['patch_sha256']
+    for name,item in fix['files'].items():
+        assert name in expected and expected[name]['after']==item['before'], name
+        expected[name]=item
+    pystore_path=project/'provenance/pystore-boot-only.json'
+    assert hashlib.sha256(pystore_path.read_bytes()).hexdigest()=='5327c04ed5dbcd8a4ca4b6dc46995b2d459fca8ed05ab614cb8b36b882a06865'
+    pystore=json.loads(pystore_path.read_text())
+    assert hashlib.sha256((project/pystore['patch']).read_bytes()).hexdigest()==pystore['patch_sha256']
+    for name,item in pystore['files'].items():
+        assert name in expected and expected[name]['after']==item['before'], name
+        expected[name]=item
+    pystore_path=project/'provenance/bootlog-no-node.json'
+    assert hashlib.sha256(pystore_path.read_bytes()).hexdigest()=='bbf75283dc19962fa95fafba45f09fa593d0f7c485389f1dffa84feaa7c8ccae'
+    pystore=json.loads(pystore_path.read_text())
+    assert hashlib.sha256((project/pystore['patch']).read_bytes()).hexdigest()==pystore['patch_sha256']
+    for name,item in pystore['files'].items():
+        assert name in expected and expected[name]['after']==item['before'], name
+        expected[name]=item
     for name,item in expected.items():
         path=root/name
         got=hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
